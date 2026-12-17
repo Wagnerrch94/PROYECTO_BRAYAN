@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Monitoreo de lluvias 2026</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#14263b;--mut:#5b6b7c;--paper:#eef2f6;--card:#fff;--line:#cfd8e2;--rain:#1d6fa5;
+--pend:#e6ebf0;--no:#f4c7c1;--seco:#dce8f4;--lluvia:#86b7dc;--dano:#f2a65a}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.45 "IBM Plex Sans",system-ui,sans-serif}
+main{max-width:920px;margin:0 auto;padding:20px 16px 48px}
+h1{font-size:1.5rem;margin:0 0 4px;font-weight:600}
+.sub{color:var(--mut);margin:0 0 18px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:16px;margin-bottom:16px}
+.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+label,.lbl{display:block;font-weight:500;font-size:.9rem;margin-bottom:4px}
+input[type=text],input[type=date],input[type=time],select,textarea{width:100%;padding:10px;border:1px solid var(--line);border-radius:6px;font:inherit;background:#fff;color:var(--ink)}
+textarea{min-height:84px;resize:vertical}
+:focus-visible{outline:3px solid var(--rain);outline-offset:1px}
+.field{margin-bottom:14px}
+.seg{display:flex;gap:6px;flex-wrap:wrap}
+.seg label{margin:0;font-weight:400}
+.seg input{position:absolute;opacity:0}
+.seg span{display:block;padding:9px 16px;border:1px solid var(--line);border-radius:6px;cursor:pointer;background:#fff;min-width:64px;text-align:center}
+.seg input:checked+span{background:var(--ink);color:#fff;border-color:var(--ink)}
+.seg input:focus-visible+span{outline:3px solid var(--rain);outline-offset:1px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px}
+.chip{border:2px solid transparent;border-radius:6px;padding:8px;text-align:left;font:inherit;font-size:.85rem;cursor:pointer;color:var(--ink)}
+.chip b{font-weight:600;margin-right:4px}
+.chip[aria-pressed=true]{border-color:var(--ink)}
+.pend{background:var(--pend)}.no{background:var(--no)}.seco{background:var(--seco)}.lluvia{background:var(--lluvia)}.dano{background:var(--dano)}
+.leg{display:flex;flex-wrap:wrap;gap:12px;font-size:.82rem;color:var(--mut);margin-top:12px}
+.leg i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:5px;vertical-align:-1px;border:1px solid var(--line)}
+.count{font-size:.9rem;color:var(--mut);margin:0 0 10px}
+button.save{background:var(--rain);color:#fff;border:0;border-radius:6px;padding:12px 22px;font:inherit;font-weight:600;cursor:pointer}
+button.save:disabled{opacity:.5;cursor:default}
+#aviso{background:#fff3cd;border:1px solid #e6cf7a;border-radius:6px;padding:10px 12px;margin-bottom:16px;display:none}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 16px;border-radius:6px;display:none;max-width:90%}
+#toast.err{background:#a32d22}
+#libro{font-size:.9rem;margin-left:12px}
+</style>
+</head>
+<body>
+<main>
+<h1>Monitoreo de lluvias 2026</h1>
+<p class="sub">Registra el reporte de cada EMED Salud. Cada día se guarda en su propio libro, con una hoja por corte.</p>
+<div id="aviso">Falta pegar la URL del script en <code>API_URL</code> (dentro de este archivo). Mientras tanto no se puede guardar.</div>
+
+<section class="card">
+  <div class="row">
+    <div><label for="fecha">Fecha</label><input type="date" id="fecha"></div>
+    <div><label for="corte">Corte</label>
+      <select id="corte">
+        <option value="0900">09:00 horas</option><option value="1000">10:00 horas</option>
+        <option value="1500">15:00 horas</option><option value="2200">22:00 horas</option>
+      </select></div>
+  </div>
+</section>
+
+<section class="card">
+  <p class="count" id="count" aria-live="polite"></p>
+  <div class="grid" id="chips"></div>
+  <div class="leg">
+    <span><i class="pend"></i>Pendiente</span><span><i class="no"></i>No responde</span>
+    <span><i class="seco"></i>Sin lluvias</span><span><i class="lluvia"></i>Con lluvias</span>
+    <span><i class="dano"></i>Daños a la salud</span>
+  </div>
+</section>
+
+<form class="card" id="f" autocomplete="off">
+  <div class="row">
+    <div class="field"><label for="emed">EMED Salud</label><select id="emed" required></select></div>
+    <div class="field"><label for="personal">Personal asignado</label><input type="text" id="personal" placeholder="Nombre de quien monitorea"></div>
+    <div class="field"><label for="hora">Hora de reporte</label><input type="time" id="hora"></div>
+  </div>
+  <div class="field"><span class="lbl">¿Reportó el monitoreo?</span><div class="seg" data-name="reporto" data-opts="SI,NO"></div></div>
+
+  <div id="detalle">
+    <div class="field"><span class="lbl">Registro de lluvias</span><div class="seg" data-name="lluvias" data-opts="SI,NO"></div></div>
+    <div class="field"><span class="lbl">Medio del reporte</span><div class="seg" data-name="medio" data-opts="WHATSAPP,PRESENCIAL,TELEFÓNICA"></div></div>
+    <div class="row">
+      <div class="field"><span class="lbl">Daños a la salud: personas</span><div class="seg" data-name="personas" data-opts="SI,NO"></div></div>
+      <div class="field"><span class="lbl">Daños a la salud: IPRESS</span><div class="seg" data-name="ipress" data-opts="SI,NO"></div></div>
+    </div>
+    <div class="field"><label for="descripcion">Descripción</label><textarea id="descripcion" placeholder="Ej.: No se reportan lluvias en la región"></textarea></div>
+    <div class="row">
+      <div class="field"><label for="acciones">Acciones en salud</label><input type="text" id="acciones"></div>
+      <div class="field"><label for="responsable">Responsable del reporte</label><input type="text" id="responsable"></div>
+    </div>
+  </div>
+  <button class="save" id="guardar" type="submit">Guardar reporte</button>
+  <a id="libro" href="#" target="_blank" rel="noopener" hidden>Abrir libro del día</a>
+</form>
+</main>
+<div id="toast" role="status"></div>
+
+<script>
+const API_URL = ''; // Pega aquí la URL de la aplicación web de Apps Script (termina en /exec)
+const EMEDS = ['ÁNCASH','AMAZONAS','APURÍMAC','AREQUIPA','AYACUCHO','CAJAMARCA','CALLAO','CUSCO','HUANCAVELICA','HUÁNUCO','ICA','JUNÍN','LA LIBERTAD','LAMBAYEQUE','LIMA','LIMA CENTRO','LIMA NORTE','LIMA SUR','LIMA ESTE','LORETO','MADRE DE DIOS','MOQUEGUA','PASCO','PUNO','PIURA','SAN MARTÍN','TACNA','TUMBES','UCAYALI'];
+const ACCION = 'MONITOREO PERMANENTE';
+const $ = s => document.querySelector(s);
+let filas = {};
+
+const hoy = () => new Date().toLocaleDateString('en-CA', {timeZone:'America/Lima'});
+const ahora = () => new Date().toLocaleTimeString('en-GB', {timeZone:'America/Lima', hour:'2-digit', minute:'2-digit'});
+const val = n => (document.querySelector(`input[name=${n}]:checked`) || {}).value || '';
+const setRadio = (n, v) => document.querySelectorAll(`input[name=${n}]`).forEach(r => r.checked = r.value === v);
+const guardado = (k, v) => { try { return v === undefined ? localStorage.getItem(k) : localStorage.setItem(k, v); } catch (e) {} };
+
+function toast(msg, err) {
+  const t = $('#toast'); t.textContent = msg; t.className = err ? 'err' : ''; t.style.display = 'block';
+  clearTimeout(toast.id); toast.id = setTimeout(() => t.style.display = 'none', 3500);
+}
+
+// Controles segmentados
+document.querySelectorAll('.seg').forEach(s => {
+  s.innerHTML = s.dataset.opts.split(',').map(o =>
+    `<label><input type="radio" name="${s.dataset.name}" value="${o}"><span>${{WHATSAPP:'WhatsApp',PRESENCIAL:'Presencial','TELEFÓNICA':'Telefónica'}[o] || o}</span></label>`).join('');
+});
+$('#emed').innerHTML = EMEDS.map(e => `<option>${e}</option>`).join('');
+const mostrar = () => { $('#detalle').style.display = val('reporto') === 'SI' ? '' : 'none'; };
+document.querySelectorAll('input[name=reporto]').forEach(r => r.addEventListener('change', mostrar));
+
+function estado(e) {
+  const r = filas[e];
+  if (!r) return 'pend';
+  if (r.reporto === 'NO') return 'no';
+  if (r.personas === 'SI' || r.ipress === 'SI') return 'dano';
+  return r.lluvias === 'SI' ? 'lluvia' : 'seco';
+}
+
+function pintar() {
+  $('#chips').innerHTML = EMEDS.map((e, i) =>
+    `<button type="button" class="chip ${estado(e)}" data-e="${e}" aria-pressed="${$('#emed').value === e}"><b>${i + 1}</b>${e}</button>`).join('');
+  const n = Object.keys(filas).length;
+  $('#count').textContent = `${n} de ${EMEDS.length} EMED con registro en este corte`;
+}
+$('#chips').addEventListener('click', ev => {
+  const b = ev.target.closest('.chip'); if (!b) return;
+  $('#emed').value = b.dataset.e; elegir();
+});
+
+function limpiar() {
+  ['reporto', 'lluvias', 'medio', 'personas', 'ipress'].forEach(n => setRadio(n, ''));
+  $('#descripcion').value = ''; $('#responsable').value = ''; $('#acciones').value = ACCION;
+  $('#hora').value = ahora();
+}
+
+function elegir() {
+  const r = filas[$('#emed').value];
+  limpiar();
+  if (r) {
+    ['reporto', 'lluvias', 'medio', 'personas', 'ipress'].forEach(n => setRadio(n, r[n]));
+    $('#descripcion').value = r.descripcion; $('#acciones').value = r.acciones;
+    $('#responsable').value = r.responsable; $('#hora').value = r.hora || ahora();
+    if (r.personal) $('#personal').value = r.personal;
+  }
+  mostrar(); pintar();
+}
+
+async function cargar() {
+  filas = {};
+  if (API_URL) {
+    try {
+      const res = await fetch(`${API_URL}?fecha=${$('#fecha').value}&corte=${$('#corte').value}`);
+      const j = await res.json();
+      if (j.ok) filas = j.filas; else toast(j.error, true);
+    } catch (e) { toast('No se pudo leer el corte. Revisa tu conexión.', true); }
+  }
+  elegir();
+}
+
+$('#f').addEventListener('submit', async ev => {
+  ev.preventDefault();
+  if (!API_URL) return toast('Falta pegar la URL del script en API_URL.', true);
+  const d = {
+    fecha: $('#fecha').value, corte: $('#corte').value, emed: $('#emed').value,
+    personal: $('#personal').value, reporto: val('reporto'), lluvias: val('lluvias'), medio: val('medio'),
+    personas: val('personas'), ipress: val('ipress'), descripcion: $('#descripcion').value,
+    acciones: $('#acciones').value, hora: $('#hora').value, responsable: $('#responsable').value
+  };
+  if (!d.reporto) return toast('Indica si la EMED reportó el monitoreo.', true);
+  if (d.reporto === 'SI') {
+    if (!d.lluvias) return toast('Indica si hay registro de lluvias.', true);
+    if (!d.medio) return toast('Indica el medio del reporte.', true);
+    if (!d.personas || !d.ipress) return toast('Indica si hay daños a personas y a IPRESS.', true);
+    if (!d.responsable.trim()) return toast('Escribe el responsable del reporte.', true);
+  }
+  const b = $('#guardar'); b.disabled = true; b.textContent = 'Guardando…';
+  try {
+    const res = await fetch(API_URL, {method: 'POST', body: JSON.stringify(d)});
+    const j = await res.json();
+    if (!j.ok) throw new Error(j.error);
+    guardado('personal', d.personal);
+    filas[d.emed] = d;
+    const a = $('#libro'); a.href = j.libro; a.hidden = false;
+    toast(`${d.emed} guardada en ${j.hoja}`);
+    const sig = EMEDS.find(e => !filas[e]);
+    if (sig) $('#emed').value = sig;
+    elegir();
+  } catch (e) { toast('No se guardó: ' + e.message, true); }
+  b.disabled = false; b.textContent = 'Guardar reporte';
+});
+
+$('#emed').addEventListener('change', elegir);
+$('#fecha').addEventListener('change', cargar);
+$('#corte').addEventListener('change', cargar);
+
+$('#fecha').value = hoy();
+const h = +ahora().slice(0, 2);
+$('#corte').value = h < 12 ? '1000' : h < 18 ? '1500' : '2200';
+$('#personal').value = guardado('personal') || '';
+if (!API_URL) $('#aviso').style.display = 'block';
+cargar();
+</script>
+</body>
+</html>

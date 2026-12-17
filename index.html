@@ -102,7 +102,7 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbxurMZRaGSkakYqud7WQdfp
 const EMEDS = ['ÁNCASH','AMAZONAS','APURÍMAC','AREQUIPA','AYACUCHO','CAJAMARCA','CALLAO','CUSCO','HUANCAVELICA','HUÁNUCO','ICA','JUNÍN','LA LIBERTAD','LAMBAYEQUE','LIMA','LIMA CENTRO','LIMA NORTE','LIMA SUR','LIMA ESTE','LORETO','MADRE DE DIOS','MOQUEGUA','PASCO','PUNO','PIURA','SAN MARTÍN','TACNA','TUMBES','UCAYALI'];
 const ACCION = 'MONITOREO PERMANENTE';
 const $ = s => document.querySelector(s);
-let filas = {};
+let filas = {}, errorCarga = '';
 
 const hoy = () => new Date().toLocaleDateString('en-CA', {timeZone:'America/Lima'});
 const ahora = () => new Date().toLocaleTimeString('en-GB', {timeZone:'America/Lima', hour:'2-digit', minute:'2-digit'});
@@ -137,7 +137,7 @@ function pintar() {
   $('#chips').innerHTML = EMEDS.map((e, i) =>
     `<button type="button" class="chip ${estado(e)}" data-e="${e}" aria-pressed="${$('#emed').value === e}"><b>${i + 1}</b>${e}</button>`).join('');
   const n = Object.keys(filas).length;
-  $('#count').textContent = `${n} de ${EMEDS.length} EMED con registro en este corte`;
+  $('#count').textContent = errorCarga || `${n} de ${EMEDS.length} EMED con registro en este corte`;
 }
 $('#chips').addEventListener('click', ev => {
   const b = ev.target.closest('.chip'); if (!b) return;
@@ -163,13 +163,15 @@ function elegir() {
 }
 
 async function cargar() {
-  filas = {};
+  filas = {}; errorCarga = '';
   if (API_URL) {
     try {
-      const res = await fetch(`${API_URL}?fecha=${$('#fecha').value}&corte=${$('#corte').value}`);
-      const j = await res.json();
-      if (j.ok) filas = j.filas; else toast(j.error, true);
-    } catch (e) { toast('No se pudo leer el corte. Revisa tu conexión.', true); }
+      const res = await fetch(`${API_URL}?fecha=${$('#fecha').value}&corte=${$('#corte').value}&t=${Date.now()}`, {cache: 'no-store'});
+      const j = JSON.parse(await res.text());
+      if (j.ok) filas = j.filas; else errorCarga = '⚠ El script respondió con un error: ' + j.error;
+    } catch (e) {
+      errorCarga = '⚠ No se pudo leer lo guardado de este corte (revisa la implementación del script: acceso "Cualquier persona" y versión nueva).';
+    }
   }
   elegir();
 }

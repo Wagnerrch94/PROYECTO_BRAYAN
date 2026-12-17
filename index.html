@@ -37,6 +37,8 @@ textarea{min-height:84px;resize:vertical}
 .count{font-size:.9rem;color:var(--mut);margin:0 0 10px}
 button.save{background:var(--rain);color:#fff;border:0;border-radius:6px;padding:12px 22px;font:inherit;font-weight:600;cursor:pointer}
 button.save:disabled{opacity:.5;cursor:default}
+.acts{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+button.copy{background:#fff;color:var(--ink);border:2px solid var(--ink);border-radius:6px;padding:10px 20px;font:inherit;font-weight:600;cursor:pointer}
 #aviso{background:#fff3cd;border:1px solid #e6cf7a;border-radius:6px;padding:10px 12px;margin-bottom:16px;display:none}
 #toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 16px;border-radius:6px;display:none;max-width:90%}
 #toast.err{background:#a32d22}
@@ -91,8 +93,11 @@ button.save:disabled{opacity:.5;cursor:default}
       <div class="field"><label for="responsable">Responsable del reporte</label><input type="text" id="responsable"></div>
     </div>
   </div>
-  <button class="save" id="guardar" type="submit">Guardar reporte</button>
-  <a id="libro" href="#" target="_blank" rel="noopener" hidden>Abrir libro del día</a>
+  <div class="acts">
+    <button class="save" id="guardar" type="submit">Guardar reporte</button>
+    <button class="copy" id="copiar" type="button">Copiar para WhatsApp</button>
+    <a id="libro" href="#" target="_blank" rel="noopener" hidden>Abrir libro del día</a>
+  </div>
 </form>
 </main>
 <div id="toast" role="status"></div>
@@ -176,15 +181,75 @@ async function cargar() {
   elegir();
 }
 
-$('#f').addEventListener('submit', async ev => {
-  ev.preventDefault();
-  if (!API_URL) return toast('Falta pegar la URL del script en API_URL.', true);
-  const d = {
+function datos() {
+  return {
     fecha: $('#fecha').value, corte: $('#corte').value, emed: $('#emed').value,
     personal: $('#personal').value, reporto: val('reporto'), lluvias: val('lluvias'), medio: vals('medio'),
     personas: val('personas'), ipress: val('ipress'), descripcion: $('#descripcion').value,
     acciones: $('#acciones').value, hora: $('#hora').value, responsable: $('#responsable').value
   };
+}
+
+const NOMBRE_MEDIO = {WHATSAPP: 'WhatsApp', PRESENCIAL: 'Presencial', 'TELEFÓNICA': 'Telefónica'};
+const fechaLarga = f => f.split('-').reverse().join('/');
+
+function mensaje(d) {
+  const L = [];
+  L.push('*MINSA - DIGERD - COES SALUD*');
+  L.push(`*MONITOREO DE LLUVIAS - EMED ${d.emed}*`);
+  L.push('');
+  L.push(`*Fecha y hora del corte:*\n${fechaLarga(d.fecha)} ${d.corte.slice(0, 2)}:${d.corte.slice(2)} horas`);
+  L.push(`*Fecha y hora de actualización:*\n${fechaLarga(d.fecha)} ${d.hora || ahora()} horas`);
+  L.push('');
+  L.push(`*EMED SALUD:* ${d.emed}`);
+  if (d.reporto !== 'SI') {
+    L.push('*REPORTE DEL MONITOREO:* NO REPORTÓ');
+  } else {
+    L.push(`*REGISTRO DE LLUVIAS:* ${d.lluvias}`);
+    L.push(`*MEDIO DEL REPORTE:* ${d.medio.map(m => NOMBRE_MEDIO[m]).join(', ')}`);
+    L.push('');
+    L.push('*DESCRIPCIÓN:*');
+    L.push(d.descripcion.trim() || (d.lluvias === 'NO' ? 'No se reportan lluvias en la región.' : '-'));
+    L.push('');
+    L.push('*DAÑOS A LA SALUD:*');
+    L.push(`Personas: ${d.personas}`);
+    L.push(`IPRESS: ${d.ipress}`);
+    L.push('');
+    L.push('*ACCIONES EN SALUD:*');
+    L.push(d.acciones.trim() || ACCION);
+    L.push('');
+    L.push(`*RESPONSABLE DEL REPORTE:* ${d.responsable.trim().toUpperCase()}`);
+  }
+  if (d.personal.trim()) L.push(`*PERSONAL ASIGNADO:* ${d.personal.trim().toUpperCase()}`);
+  L.push('');
+  L.push('COES Salud continúa con el monitoreo del evento.');
+  return L.join('\n');
+}
+
+async function copiarTexto(t) {
+  try { await navigator.clipboard.writeText(t); return true; }
+  catch (e) {
+    const x = document.createElement('textarea'); x.value = t; x.style.position = 'fixed'; x.style.opacity = '0';
+    document.body.appendChild(x); x.select();
+    const ok = document.execCommand('copy'); x.remove(); return ok;
+  }
+}
+
+$('#copiar').addEventListener('click', async () => {
+  const d = datos();
+  if (!d.reporto) return toast('Indica si la EMED reportó el monitoreo.', true);
+  if (d.reporto === 'SI') {
+    if (!d.lluvias) return toast('Indica si hay registro de lluvias.', true);
+    if (!d.medio.length) return toast('Indica al menos un medio del reporte.', true);
+    if (!d.personas || !d.ipress) return toast('Indica si hay daños a personas y a IPRESS.', true);
+  }
+  toast(await copiarTexto(mensaje(d)) ? 'Reporte copiado. Pégalo en el grupo de WhatsApp.' : 'No se pudo copiar. Intenta de nuevo.', false);
+});
+
+$('#f').addEventListener('submit', async ev => {
+  ev.preventDefault();
+  if (!API_URL) return toast('Falta pegar la URL del script en API_URL.', true);
+  const d = datos();
   if (!d.reporto) return toast('Indica si la EMED reportó el monitoreo.', true);
   if (d.reporto === 'SI') {
     if (!d.lluvias) return toast('Indica si hay registro de lluvias.', true);

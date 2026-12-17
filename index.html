@@ -43,6 +43,8 @@ button.copy{background:#fff;color:var(--ink);border:2px solid var(--ink);border-
 #toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 16px;border-radius:6px;display:none;max-width:90%}
 #toast.err{background:#a32d22}
 #libro{font-size:.9rem;margin-left:12px}
+.lnk{background:none;border:0;color:var(--rain);font:inherit;font-size:.85rem;text-decoration:underline;cursor:pointer;padding:6px 0}
+input[readonly]{background:var(--paper)}
 [hidden]{display:none!important}
 .tabs{display:flex;gap:6px;margin-bottom:16px}
 .tabs button{padding:10px 18px;border:1px solid var(--line);background:#fff;border-radius:6px;font:inherit;cursor:pointer;color:var(--ink)}
@@ -78,7 +80,7 @@ th:nth-child(2),td:nth-child(2){text-align:left}th{font-weight:600;background:va
 <div id="vReg">
 <section class="card">
   <div class="row">
-    <div><label for="fecha">Fecha</label><input type="date" id="fecha"></div>
+    <div><label for="fecha">Fecha (automática)</label><input type="date" id="fecha" readonly><button type="button" class="lnk" id="cambiarFecha">Cambiar fecha</button></div>
     <div><label for="corte">Corte</label>
       <select id="corte">
         <option value="0900">09:00 horas</option><option value="1000">10:00 horas</option>
@@ -91,7 +93,7 @@ th:nth-child(2),td:nth-child(2){text-align:left}th{font-weight:600;background:va
   <p class="count" id="count" aria-live="polite"></p>
   <div class="grid" id="chips"></div>
   <div class="leg">
-    <span><i class="pend"></i>Pendiente</span><span><i class="no"></i>No responde</span>
+    <span><i class="pend"></i>Pendiente</span>
     <span><i class="seco"></i>Sin lluvias</span><span><i class="lluvia"></i>Con lluvias</span>
     <span><i class="dano"></i>Daños a la salud</span>
   </div>
@@ -100,23 +102,17 @@ th:nth-child(2),td:nth-child(2){text-align:left}th{font-weight:600;background:va
 <form class="card" id="f" autocomplete="off">
   <div class="row">
     <div class="field"><label for="emed">EMED Salud</label><select id="emed" required></select></div>
-    <div class="field"><label for="personal">Personal asignado</label><input type="text" id="personal" placeholder="Nombre de quien monitorea"></div>
-    <div class="field"><label for="hora">Hora de reporte</label><input type="time" id="hora"></div>
+    <div class="field"><label for="personal">Personal asignado</label><input type="text" id="personal" placeholder="Nombre y apellido"></div>
+    <div class="field"><label for="hora">Hora de reporte (automática)</label><input type="time" id="hora" readonly></div>
   </div>
-  <div class="field"><span class="lbl">¿Reportó el monitoreo?</span><div class="seg" data-name="reporto" data-opts="SI,NO"></div></div>
-
-  <div id="detalle">
-    <div class="field"><span class="lbl">Registro de lluvias</span><div class="seg" data-name="lluvias" data-opts="SI,NO"></div></div>
-    <div class="field"><span class="lbl">Medio del reporte (puedes marcar más de uno)</span><div class="seg" data-name="medio" data-multi="1" data-opts="WHATSAPP,PRESENCIAL,TELEFÓNICA"></div></div>
+  <div class="field"><span class="lbl">Registro de lluvias</span><div class="seg" data-name="lluvias" data-opts="SI,NO"></div></div>
+  <div class="field"><span class="lbl">Medio del reporte (puedes marcar más de uno)</span><div class="seg" data-name="medio" data-multi="1" data-opts="WHATSAPP,PRESENCIAL,TELEFÓNICA"></div></div>
+  <div id="danos" hidden>
     <div class="row">
       <div class="field"><span class="lbl">Daños a la salud: personas</span><div class="seg" data-name="personas" data-opts="SI,NO"></div></div>
       <div class="field"><span class="lbl">Daños a la salud: IPRESS</span><div class="seg" data-name="ipress" data-opts="SI,NO"></div></div>
     </div>
-    <div class="field"><label for="descripcion">Descripción</label><textarea id="descripcion" placeholder="Ej.: No se reportan lluvias en la región"></textarea></div>
-    <div class="row">
-      <div class="field"><label for="acciones">Acciones en salud</label><input type="text" id="acciones"></div>
-      <div class="field"><label for="responsable">Responsable del reporte</label><input type="text" id="responsable"></div>
-    </div>
+    <div class="field"><label for="descripcion">Descripción</label><textarea id="descripcion" placeholder="Describe lo reportado"></textarea></div>
   </div>
   <div class="acts">
     <button class="save" id="guardar" type="submit">Guardar reporte</button>
@@ -164,8 +160,8 @@ document.querySelectorAll('.seg').forEach(s => {
     `<label><input type="${s.dataset.multi ? 'checkbox' : 'radio'}" name="${s.dataset.name}" value="${o}"><span>${{WHATSAPP:'WhatsApp',PRESENCIAL:'Presencial','TELEFÓNICA':'Telefónica',DIARIO:'Diario',SEMANAL:'Semanal',MENSUAL:'Mensual'}[o] || o}</span></label>`).join('');
 });
 $('#emed').innerHTML = EMEDS.map(e => `<option>${e}</option>`).join('');
-const mostrar = () => { $('#detalle').style.display = val('reporto') === 'SI' ? '' : 'none'; };
-document.querySelectorAll('input[name=reporto]').forEach(r => r.addEventListener('change', mostrar));
+const mostrar = () => { $('#danos').hidden = val('lluvias') !== 'SI'; };
+document.querySelectorAll('input[name=lluvias]').forEach(r => r.addEventListener('change', mostrar));
 
 function estado(e) {
   const r = filas[e];
@@ -187,18 +183,16 @@ $('#chips').addEventListener('click', ev => {
 });
 
 function limpiar() {
-  ['reporto', 'lluvias', 'medio', 'personas', 'ipress'].forEach(n => setRadio(n, ''));
-  $('#descripcion').value = ''; $('#responsable').value = ''; $('#acciones').value = ACCION;
-  $('#hora').value = ahora();
+  ['lluvias', 'medio', 'personas', 'ipress'].forEach(n => setRadio(n, ''));
+  $('#descripcion').value = '';
 }
 
 function elegir() {
   const r = filas[$('#emed').value];
   limpiar();
   if (r) {
-    ['reporto', 'lluvias', 'medio', 'personas', 'ipress'].forEach(n => setRadio(n, r[n]));
-    $('#descripcion').value = r.descripcion; $('#acciones').value = r.acciones;
-    $('#responsable').value = r.responsable; $('#hora').value = r.hora || ahora();
+    ['lluvias', 'medio', 'personas', 'ipress'].forEach(n => setRadio(n, r[n]));
+    $('#descripcion').value = r.lluvias === 'SI' ? r.descripcion : '';
     if (r.personal) $('#personal').value = r.personal;
   }
   mostrar(); pintar();
@@ -218,13 +212,24 @@ async function cargar() {
   elegir();
 }
 
+const SIN_LLUVIAS = 'NO SE REPORTAN LLUVIAS EN LA REGIÓN';
+
 function datos() {
+  const llu = val('lluvias'), no = llu === 'NO';
   return {
     fecha: $('#fecha').value, corte: $('#corte').value, emed: $('#emed').value,
-    personal: $('#personal').value, reporto: val('reporto'), lluvias: val('lluvias'), medio: vals('medio'),
-    personas: val('personas'), ipress: val('ipress'), descripcion: $('#descripcion').value,
-    acciones: $('#acciones').value, hora: $('#hora').value, responsable: $('#responsable').value
+    personal: $('#personal').value, reporto: 'SI', lluvias: llu, medio: vals('medio'),
+    personas: no ? 'NO' : val('personas'), ipress: no ? 'NO' : val('ipress'),
+    descripcion: no ? SIN_LLUVIAS : $('#descripcion').value,
+    acciones: ACCION, hora: ahora()
   };
+}
+
+function validar(d) {
+  if (!d.lluvias) return 'Indica si hay registro de lluvias.';
+  if (!d.medio.length) return 'Indica al menos un medio del reporte.';
+  if (d.lluvias === 'SI' && (!d.personas || !d.ipress)) return 'Indica si hay daños a personas y a IPRESS.';
+  return '';
 }
 
 const NOMBRE_MEDIO = {WHATSAPP: 'WhatsApp', PRESENCIAL: 'Presencial', 'TELEFÓNICA': 'Telefónica'};
@@ -236,27 +241,20 @@ function mensaje(d) {
   L.push(`*MONITOREO DE LLUVIAS - EMED ${d.emed}*`);
   L.push('');
   L.push(`*Fecha y hora del corte:*\n${fechaLarga(d.fecha)} ${d.corte.slice(0, 2)}:${d.corte.slice(2)} horas`);
-  L.push(`*Fecha y hora de actualización:*\n${fechaLarga(d.fecha)} ${d.hora || ahora()} horas`);
+  L.push(`*Fecha y hora de actualización:*\n${fechaLarga(d.fecha)} ${d.hora} horas`);
   L.push('');
   L.push(`*EMED SALUD:* ${d.emed}`);
-  if (d.reporto !== 'SI') {
-    L.push('*REPORTE DEL MONITOREO:* NO REPORTÓ');
-  } else {
-    L.push(`*REGISTRO DE LLUVIAS:* ${d.lluvias}`);
-    L.push(`*MEDIO DEL REPORTE:* ${d.medio.map(m => NOMBRE_MEDIO[m]).join(', ')}`);
-    L.push('');
-    L.push('*DESCRIPCIÓN:*');
-    L.push(d.descripcion.trim() || (d.lluvias === 'NO' ? 'No se reportan lluvias en la región.' : '-'));
-    L.push('');
-    L.push('*DAÑOS A LA SALUD:*');
-    L.push(`Personas: ${d.personas}`);
-    L.push(`IPRESS: ${d.ipress}`);
-    L.push('');
-    L.push('*ACCIONES EN SALUD:*');
-    L.push(d.acciones.trim() || ACCION);
-    L.push('');
-    L.push(`*RESPONSABLE DEL REPORTE:* ${d.responsable.trim().toUpperCase()}`);
-  }
+  L.push(`*REGISTRO DE LLUVIAS:* ${d.lluvias}`);
+  L.push(`*MEDIO DEL REPORTE:* ${d.medio.map(m => NOMBRE_MEDIO[m]).join(', ')}`);
+  if (d.descripcion.trim()) { L.push(''); L.push('*DESCRIPCIÓN:*'); L.push(d.descripcion.trim()); }
+  L.push('');
+  L.push('*DAÑOS A LA SALUD:*');
+  L.push(`Personas: ${d.personas}`);
+  L.push(`IPRESS: ${d.ipress}`);
+  L.push('');
+  L.push('*ACCIONES EN SALUD:*');
+  L.push(d.acciones);
+  L.push('');
   if (d.personal.trim()) L.push(`*PERSONAL ASIGNADO:* ${d.personal.trim().toUpperCase()}`);
   L.push('');
   L.push('COES Salud continúa con el monitoreo del evento.');
@@ -273,27 +271,16 @@ async function copiarTexto(t) {
 }
 
 $('#copiar').addEventListener('click', async () => {
-  const d = datos();
-  if (!d.reporto) return toast('Indica si la EMED reportó el monitoreo.', true);
-  if (d.reporto === 'SI') {
-    if (!d.lluvias) return toast('Indica si hay registro de lluvias.', true);
-    if (!d.medio.length) return toast('Indica al menos un medio del reporte.', true);
-    if (!d.personas || !d.ipress) return toast('Indica si hay daños a personas y a IPRESS.', true);
-  }
+  const d = datos(), err = validar(d);
+  if (err) return toast(err, true);
   toast(await copiarTexto(mensaje(d)) ? 'Reporte copiado. Pégalo en el grupo de WhatsApp.' : 'No se pudo copiar. Intenta de nuevo.', false);
 });
 
 $('#f').addEventListener('submit', async ev => {
   ev.preventDefault();
   if (!API_URL) return toast('Falta pegar la URL del script en API_URL.', true);
-  const d = datos();
-  if (!d.reporto) return toast('Indica si la EMED reportó el monitoreo.', true);
-  if (d.reporto === 'SI') {
-    if (!d.lluvias) return toast('Indica si hay registro de lluvias.', true);
-    if (!d.medio.length) return toast('Indica al menos un medio del reporte.', true);
-    if (!d.personas || !d.ipress) return toast('Indica si hay daños a personas y a IPRESS.', true);
-    if (!d.responsable.trim()) return toast('Escribe el responsable del reporte.', true);
-  }
+  const d = datos(), err = validar(d);
+  if (err) return toast(err, true);
   const b = $('#guardar'); b.disabled = true; b.textContent = 'Guardando…';
   try {
     const res = await fetch(API_URL, {method: 'POST', body: JSON.stringify(d)});
@@ -415,6 +402,16 @@ document.querySelectorAll('input[name=modo]').forEach(r => r.addEventListener('c
 $('#efecha').value = hoy();
 setRadio('modo', 'DIARIO');
 
+let autoFecha = true;
+function tick() { // fecha y hora automáticas
+  $('#hora').value = ahora();
+  if (autoFecha && $('#fecha').value !== hoy()) { $('#fecha').value = hoy(); cargar(); }
+}
+$('#cambiarFecha').addEventListener('click', () => {
+  autoFecha = false; $('#fecha').readOnly = false; $('#cambiarFecha').hidden = true; $('#fecha').focus();
+});
+setInterval(tick, 20000);
+$('#hora').value = ahora();
 $('#fecha').value = hoy();
 const h = +ahora().slice(0, 2);
 $('#corte').value = h < 12 ? '1000' : h < 18 ? '1500' : '2200';

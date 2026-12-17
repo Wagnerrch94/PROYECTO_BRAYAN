@@ -43,14 +43,39 @@ button.copy{background:#fff;color:var(--ink);border:2px solid var(--ink);border-
 #toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 16px;border-radius:6px;display:none;max-width:90%}
 #toast.err{background:#a32d22}
 #libro{font-size:.9rem;margin-left:12px}
+[hidden]{display:none!important}
+.tabs{display:flex;gap:6px;margin-bottom:16px}
+.tabs button{padding:10px 18px;border:1px solid var(--line);background:#fff;border-radius:6px;font:inherit;cursor:pointer;color:var(--ink)}
+.tabs button[aria-pressed=true]{background:var(--ink);color:#fff;border-color:var(--ink)}
+h2{font-size:1.05rem;margin:0 0 12px;font-weight:600}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:16px}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:14px;border-top:5px solid var(--ink)}
+.kpi b{display:block;font-size:1.9rem;line-height:1.1;font-weight:600}
+.kpi span{font-size:.85rem;color:var(--mut)}
+.kpi.no{border-top-color:#d9776c}.kpi.lluvia{border-top-color:var(--rain)}.kpi.dano{border-top-color:#e08a2e}
+.bars{display:flex;gap:4px;height:180px;align-items:stretch}
+.bar{flex:1;min-width:0;display:flex;flex-direction:column;text-align:center;font-size:.72rem}
+.bt{flex:1;display:flex;align-items:flex-end}
+.bf{width:100%;background:var(--rain);border-radius:3px 3px 0 0;min-height:2px}
+.bv{height:16px;color:var(--mut)}.bl{height:18px;margin-top:4px;overflow:hidden}
+.hb{display:grid;grid-template-columns:92px 1fr 36px;gap:8px;align-items:center;margin-bottom:8px;font-size:.9rem}
+.hb div{background:var(--pend);border-radius:4px;height:16px}.hb i{display:block;height:100%;background:var(--rain);border-radius:4px}
+.hb b{text-align:right}
+.tw{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:.88rem}
+th,td{padding:7px 9px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th:nth-child(2),td:nth-child(2){text-align:left}th{font-weight:600;background:var(--paper)}
+.c-bajo{background:#f4c7c1}.c-medio{background:#fbe7b0}.c-alto{background:#cfe8d5}
 </style>
 </head>
 <body>
 <main>
 <h1>Monitoreo de lluvias 2026</h1>
 <p class="sub">Registra el reporte de cada EMED Salud. Cada día se guarda en su propio libro, con una hoja por corte.</p>
+<nav class="tabs"><button type="button" id="tReg" aria-pressed="true">Registro</button><button type="button" id="tEst" aria-pressed="false">Estadísticas</button></nav>
 <div id="aviso">Falta pegar la URL del script en <code>API_URL</code> (dentro de este archivo). Mientras tanto no se puede guardar.</div>
 
+<div id="vReg">
 <section class="card">
   <div class="row">
     <div><label for="fecha">Fecha</label><input type="date" id="fecha"></div>
@@ -99,6 +124,18 @@ button.copy{background:#fff;color:var(--ink);border:2px solid var(--ink);border-
     <a id="libro" href="#" target="_blank" rel="noopener" hidden>Abrir libro del día</a>
   </div>
 </form>
+</div>
+
+<div id="vEst" hidden>
+  <section class="card">
+    <div class="row">
+      <div><span class="lbl">Periodo</span><div class="seg" data-name="modo" data-opts="DIARIO,SEMANAL,MENSUAL"></div></div>
+      <div><label for="efecha">Fecha de referencia</label><input type="date" id="efecha"></div>
+    </div>
+    <p class="count" id="erango" style="margin:12px 0 0"></p>
+  </section>
+  <div id="eres"></div>
+</div>
 </main>
 <div id="toast" role="status"></div>
 
@@ -124,7 +161,7 @@ function toast(msg, err) {
 // Controles segmentados
 document.querySelectorAll('.seg').forEach(s => {
   s.innerHTML = s.dataset.opts.split(',').map(o =>
-    `<label><input type="${s.dataset.multi ? 'checkbox' : 'radio'}" name="${s.dataset.name}" value="${o}"><span>${{WHATSAPP:'WhatsApp',PRESENCIAL:'Presencial','TELEFÓNICA':'Telefónica'}[o] || o}</span></label>`).join('');
+    `<label><input type="${s.dataset.multi ? 'checkbox' : 'radio'}" name="${s.dataset.name}" value="${o}"><span>${{WHATSAPP:'WhatsApp',PRESENCIAL:'Presencial','TELEFÓNICA':'Telefónica',DIARIO:'Diario',SEMANAL:'Semanal',MENSUAL:'Mensual'}[o] || o}</span></label>`).join('');
 });
 $('#emed').innerHTML = EMEDS.map(e => `<option>${e}</option>`).join('');
 const mostrar = () => { $('#detalle').style.display = val('reporto') === 'SI' ? '' : 'none'; };
@@ -276,6 +313,107 @@ $('#f').addEventListener('submit', async ev => {
 $('#emed').addEventListener('change', elegir);
 $('#fecha').addEventListener('change', cargar);
 $('#corte').addEventListener('change', cargar);
+
+// ===== Estadísticas =====
+const pad = n => String(n).padStart(2, '0');
+const iso = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const fmt = f => f.split('-').reverse().join('/');
+const pct = (a, b) => b ? Math.round(a * 100 / b) : 0;
+
+function rango(modo, f) {
+  const [y, m, d] = f.split('-').map(Number), dt = new Date(y, m - 1, d);
+  if (modo === 'DIARIO') return [f, f];
+  if (modo === 'SEMANAL') {
+    const l = new Date(y, m - 1, d - ((dt.getDay() + 6) % 7)); // lunes a domingo
+    return [iso(l), iso(new Date(l.getFullYear(), l.getMonth(), l.getDate() + 6))];
+  }
+  return [iso(new Date(y, m - 1, 1)), iso(new Date(y, m, 0))];
+}
+
+function agrega(lista) {
+  const r = {cortes: lista.length, esp: lista.length * EMEDS.length, si: 0, llu: 0, dan: 0, wa: 0, pr: 0, te: 0};
+  lista.forEach(c => c.filas.forEach(x => {
+    if (x[1] !== 'SI') return;
+    r.si++;
+    if (x[2] === 'SI') r.llu++;
+    if (x[6] === 'SI' || x[7] === 'SI') r.dan++;
+    r.wa += x[3]; r.pr += x[4]; r.te += x[5];
+  }));
+  return r;
+}
+
+function barras(titulo, items, max) {
+  const m = Math.max(max, 1);
+  return `<section class="card"><h2>${titulo}</h2><div class="bars">${items.map(i =>
+    `<div class="bar" title="${i.l}: ${i.v}"><span class="bv">${i.v}</span><div class="bt"><div class="bf" style="height:${i.v * 100 / m}%"></div></div><span class="bl">${i.l}</span></div>`).join('')}</div></section>`;
+}
+
+function pintarEst(cortes, modo) {
+  const out = $('#eres');
+  if (!cortes.length) { out.innerHTML = '<section class="card">No hay reportes guardados en este periodo.</section>'; return; }
+  cortes.sort((a, b) => (a.fecha + a.corte).localeCompare(b.fecha + b.corte));
+  const T = agrega(cortes);
+  const kpi = (n, t, c) => `<div class="kpi ${c || ''}"><b>${n}</b><span>${t}</span></div>`;
+  let h = `<div class="kpis">${kpi(T.cortes, 'Cortes con registro')}${kpi(pct(T.si, T.esp) + '%', `Cumplimiento (${T.si} de ${T.esp} reportes)`)}${kpi(T.esp - T.si, 'No reportaron', 'no')}${kpi(T.llu, 'Reportes con lluvias', 'lluvia')}${kpi(T.dan, 'Reportes con daños a la salud', 'dano')}</div>`;
+
+  const grupos = new Map();
+  cortes.forEach(c => { const k = modo === 'DIARIO' ? c.corte : c.fecha; if (!grupos.has(k)) grupos.set(k, []); grupos.get(k).push(c); });
+  const G = [...grupos].map(([k, l]) => Object.assign(agrega(l), {
+    l: modo === 'DIARIO' ? k.slice(0, 2) + ':' + k.slice(2) : modo === 'MENSUAL' ? k.slice(8) : fmt(k).slice(0, 5)
+  }));
+  const por = modo === 'DIARIO' ? 'corte' : 'día';
+  h += barras(`Cumplimiento por ${por} (%)`, G.map(g => ({l: g.l, v: pct(g.si, g.esp)})), 100);
+  h += barras(`Reportes con lluvias por ${por}`, G.map(g => ({l: g.l, v: g.llu})), Math.max(...G.map(g => g.llu)));
+  if (T.dan) h += barras(`Reportes con daños a la salud por ${por}`, G.map(g => ({l: g.l, v: g.dan})), Math.max(...G.map(g => g.dan)));
+
+  const mx = Math.max(T.wa, T.pr, T.te, 1);
+  h += `<section class="card"><h2>Medio del reporte</h2>${[['WhatsApp', T.wa], ['Presencial', T.pr], ['Telefónica', T.te]].map(([n, v]) =>
+    `<div class="hb"><span>${n}</span><div><i style="width:${v * 100 / mx}%"></i></div><b>${v}</b></div>`).join('')}</section>`;
+
+  const filas = EMEDS.map((e, i) => {
+    const r = {si: 0, llu: 0, dan: 0};
+    cortes.forEach(c => c.filas.forEach(x => {
+      if (x[0] !== e || x[1] !== 'SI') return;
+      r.si++; if (x[2] === 'SI') r.llu++; if (x[6] === 'SI' || x[7] === 'SI') r.dan++;
+    }));
+    const p = pct(r.si, T.cortes), cls = p < 60 ? 'c-bajo' : p < 90 ? 'c-medio' : 'c-alto';
+    return `<tr><td>${i + 1}</td><td>${e}</td><td>${r.si}</td><td>${T.cortes - r.si}</td><td class="${cls}">${p}%</td><td>${r.llu}</td><td>${r.dan}</td></tr>`;
+  }).join('');
+  h += `<section class="card"><h2>Detalle por EMED Salud</h2><div class="tw"><table><thead><tr><th>N°</th><th>EMED</th><th>Reportó</th><th>No reportó</th><th>Cumplimiento</th><th>Con lluvias</th><th>Con daños</th></tr></thead><tbody>${filas}</tbody></table></div></section>`;
+  out.innerHTML = h;
+}
+
+async function cargarEst() {
+  const modo = val('modo') || 'DIARIO', f = $('#efecha').value;
+  if (!f) return;
+  const [d, h] = rango(modo, f);
+  $('#erango').textContent = d === h ? `Fecha: ${fmt(d)}` : `Del ${fmt(d)} al ${fmt(h)}`;
+  if (!API_URL) { $('#eres').innerHTML = '<section class="card">Falta configurar API_URL.</section>'; return; }
+  $('#eres').innerHTML = '<section class="card">Cargando estadísticas…</section>';
+  cargarEst.n = (cargarEst.n || 0) + 1;
+  const id = cargarEst.n;
+  try {
+    const res = await fetch(`${API_URL}?accion=estadisticas&desde=${d}&hasta=${h}&t=${Date.now()}`, {cache: 'no-store'});
+    const j = JSON.parse(await res.text());
+    if (id !== cargarEst.n) return;
+    if (!j.ok) throw new Error(j.error);
+    pintarEst(j.cortes, modo);
+  } catch (e) {
+    if (id === cargarEst.n) $('#eres').innerHTML = `<section class="card">⚠ No se pudieron cargar las estadísticas. Revisa que el script tenga la versión nueva. (${e.message})</section>`;
+  }
+}
+
+function vista(est) {
+  $('#vReg').hidden = est; $('#vEst').hidden = !est;
+  $('#tReg').setAttribute('aria-pressed', !est); $('#tEst').setAttribute('aria-pressed', est);
+  if (est) cargarEst();
+}
+$('#tReg').addEventListener('click', () => vista(false));
+$('#tEst').addEventListener('click', () => vista(true));
+$('#efecha').addEventListener('change', cargarEst);
+document.querySelectorAll('input[name=modo]').forEach(r => r.addEventListener('change', cargarEst));
+$('#efecha').value = hoy();
+setRadio('modo', 'DIARIO');
 
 $('#fecha').value = hoy();
 const h = +ahora().slice(0, 2);

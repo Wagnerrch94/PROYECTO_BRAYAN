@@ -80,7 +80,7 @@ button.save:disabled{opacity:.5;cursor:default}
 
   <div id="detalle">
     <div class="field"><span class="lbl">Registro de lluvias</span><div class="seg" data-name="lluvias" data-opts="SI,NO"></div></div>
-    <div class="field"><span class="lbl">Medio del reporte</span><div class="seg" data-name="medio" data-opts="WHATSAPP,PRESENCIAL,TELEFÓNICA"></div></div>
+    <div class="field"><span class="lbl">Medio del reporte (puedes marcar más de uno)</span><div class="seg" data-name="medio" data-multi="1" data-opts="WHATSAPP,PRESENCIAL,TELEFÓNICA"></div></div>
     <div class="row">
       <div class="field"><span class="lbl">Daños a la salud: personas</span><div class="seg" data-name="personas" data-opts="SI,NO"></div></div>
       <div class="field"><span class="lbl">Daños a la salud: IPRESS</span><div class="seg" data-name="ipress" data-opts="SI,NO"></div></div>
@@ -107,7 +107,8 @@ let filas = {};
 const hoy = () => new Date().toLocaleDateString('en-CA', {timeZone:'America/Lima'});
 const ahora = () => new Date().toLocaleTimeString('en-GB', {timeZone:'America/Lima', hour:'2-digit', minute:'2-digit'});
 const val = n => (document.querySelector(`input[name=${n}]:checked`) || {}).value || '';
-const setRadio = (n, v) => document.querySelectorAll(`input[name=${n}]`).forEach(r => r.checked = r.value === v);
+const vals = n => [...document.querySelectorAll(`input[name=${n}]:checked`)].map(r => r.value);
+const setRadio = (n, v) => document.querySelectorAll(`input[name=${n}]`).forEach(r => r.checked = [].concat(v).includes(r.value));
 const guardado = (k, v) => { try { return v === undefined ? localStorage.getItem(k) : localStorage.setItem(k, v); } catch (e) {} };
 
 function toast(msg, err) {
@@ -118,7 +119,7 @@ function toast(msg, err) {
 // Controles segmentados
 document.querySelectorAll('.seg').forEach(s => {
   s.innerHTML = s.dataset.opts.split(',').map(o =>
-    `<label><input type="radio" name="${s.dataset.name}" value="${o}"><span>${{WHATSAPP:'WhatsApp',PRESENCIAL:'Presencial','TELEFÓNICA':'Telefónica'}[o] || o}</span></label>`).join('');
+    `<label><input type="${s.dataset.multi ? 'checkbox' : 'radio'}" name="${s.dataset.name}" value="${o}"><span>${{WHATSAPP:'WhatsApp',PRESENCIAL:'Presencial','TELEFÓNICA':'Telefónica'}[o] || o}</span></label>`).join('');
 });
 $('#emed').innerHTML = EMEDS.map(e => `<option>${e}</option>`).join('');
 const mostrar = () => { $('#detalle').style.display = val('reporto') === 'SI' ? '' : 'none'; };
@@ -178,14 +179,14 @@ $('#f').addEventListener('submit', async ev => {
   if (!API_URL) return toast('Falta pegar la URL del script en API_URL.', true);
   const d = {
     fecha: $('#fecha').value, corte: $('#corte').value, emed: $('#emed').value,
-    personal: $('#personal').value, reporto: val('reporto'), lluvias: val('lluvias'), medio: val('medio'),
+    personal: $('#personal').value, reporto: val('reporto'), lluvias: val('lluvias'), medio: vals('medio'),
     personas: val('personas'), ipress: val('ipress'), descripcion: $('#descripcion').value,
     acciones: $('#acciones').value, hora: $('#hora').value, responsable: $('#responsable').value
   };
   if (!d.reporto) return toast('Indica si la EMED reportó el monitoreo.', true);
   if (d.reporto === 'SI') {
     if (!d.lluvias) return toast('Indica si hay registro de lluvias.', true);
-    if (!d.medio) return toast('Indica el medio del reporte.', true);
+    if (!d.medio.length) return toast('Indica al menos un medio del reporte.', true);
     if (!d.personas || !d.ipress) return toast('Indica si hay daños a personas y a IPRESS.', true);
     if (!d.responsable.trim()) return toast('Escribe el responsable del reporte.', true);
   }
